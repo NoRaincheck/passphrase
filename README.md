@@ -3,9 +3,9 @@
 A very simple passphrase generator. Two HTML files, no build step, no dependencies, no network
 calls.
 
-1296 words arranged on a four-level `6 × 6 × 6 × 6` taxonomy, plus a **checker hash** that catches
-transcription errors — and the same idea as a standalone tool for **any string** you like. Runs
-offline, in the browser, from `file://` or from a static host.
+1296 words arranged on a four-level `6 × 6 × 6 × 6` taxonomy, plus a chess-piece hash label — and the
+same hash format as a standalone tool for **any string** you like. Runs offline, in the browser,
+from `file://` or from a static host.
 
 **Live demo** → <https://noraincheck.github.io/passphrase/>
 
@@ -13,12 +13,11 @@ offline, in the browser, from `file://` or from a static host.
 
 - **1296 words** — the full taxonomy, no dictionary of obscure words.
 - **Uniform sampling** — `crypto.getRandomValues` with rejection sampling, so no modulo bias.
-- **Checker hash** — 4 extra characters that flag a mistyped or dropped word.
+- **Piece-square hash** — a 3-character chess label such as `Ke1`, using one of 320 values.
 - **Coloured phrase** — words and hash are tinted from a fixed palette, so adjacent words never share
   a colour.
 - **Visible codes** — each word's taxonomy code is shown next to the phrase, for debugging and audit.
-- **`hash.html`** — the same three slots applied to any string, with the hash chosen out of a pool of
-  eight so that a truncated string is very likely to move at least 3 of its 4 characters.
+- **`hash.html`** — applies the same piece-square hash format to any string.
 - **Zero footprint** — two static files, wordlist embedded, so there is no fetch.
 
 ## Usage
@@ -69,162 +68,52 @@ The point of the structure is memorability. `2334 sugarcane` and `5434 bracken` 
 and harder to confuse than two words from the same undifferentiated pool, and the visible codes let
 you check a word against the tree.
 
-### The checker hash
+### The piece-square hash
 
-A phrase is the words joined by a separator, plus a 4-character hash:
-
-```
-marmot.dessert.shingle.trombone*He6
-                               ^^^^ checker hash
-```
-
-The hash is computed from a **separate** random 4-digit code — drawn independently of the word picks,
-so it carries no information about which words were chosen. Its only job is to tell you whether what
-you read back matches what was generated.
-
-`hashOf(code)` maps a 4-digit code to 3 characters, one per slot, from three different character sets:
-
-| Slot | Charset | Size |
-| --- | --- | --- |
-| 0 | ``!@#^&*`` | 6 |
-| 1 | two-letter Scrabble words, title case | 72 |
-| 2 | `123456789` | 9 |
-
-Each slot drops its own digit, reads the remaining three as a base-6 number, and takes that modulo the
-charset size. Which digit takes the leading ×36 place decides what survives the modulus:
-
-| Slot | Drops | Reads | mod | Carries |
-| --- | --- | --- | --- | --- |
-| 0 | `d0` | `d1 d2 d3` | 6 | `d3` |
-| 1 | `d1` | `d3 d0 d2` | 72 | `d0`, `d2`, parity(`d3`) |
-| 2 | `d2` | `d0 d3 d1` | 9 | `6·d3 + d1` |
-
-A digit the slot drops still has to reach the output, and where it lands is the whole game. Read
-ascending everywhere and `d0` lands on the ×36 place in the word slot, where the modulus `72` divides
-it — it survives only as *parity* and the 1296 codes collapse. Permuting the order puts each dropped
-digit on the ×6 place instead, where nothing divides it away.
-
-All four digits are then recoverable from the three characters: `d3` from slot 0, `d1` from slot 2
-once `d3` is known, and `d0` and `d2` from slot 1. So `hashOf` is still a bijection on the 1296 codes,
-and the self-test asserts all 1296 hashes are distinct so this cannot regress silently.
-
-Every slot stays **perfectly uniform** — all 72 words, all 9 digits, all 6 symbols, with every value
-used equally often (each word 18 times across the 1296 codes).
-
-Slot 1 prints a real word rather than a bare letter: the 72 valid two-letter Scrabble words with no
-`i`, `l`, or `o`, title cased (`He`, `Mu`). The words are already title case, so there is no case
-swap. So `1235` prints `*He6` and `1111` prints `@Gu8`.
-
-### Hashing any string
-
-`hash.html` is the same idea without the vocabulary: `hashOf(string)` takes **any** string — a
-sentence, a filename, a line of a list, a passphrase somebody read to you — and returns a
-4-character checker hash in the same three slots. Nothing on that page is tied to the taxonomy or the
-wordlist, and the two pages do not share a hash function.
+Both pages output a chess piece followed by a board square, with no separator:
 
 ```text
-the quick brown fox&As1
-                     ^^^^ checker hash
-buy milk&Ny7
-call the vet@Ed6
+Ke1
 ```
 
-Open it and type; the hash updates as you type. **copy** puts every line with its hash on the
-clipboard.
+The piece letter is `K` (king), `Q` (queen), `N` (knight), `B` (bishop), or `R` (rook). The square is
+one of `a1` through `h8`. Pawns and piece colours are omitted, giving **5 × 64 = 320 possible labels**
+(about 8.32 bits).
 
-Each line in the box is hashed on its own, so a pasted list comes back as a hashed list with no
-separate mode to switch on. A single line — the usual case — prints one hash big, with the pool it was
-chosen from underneath, and a live readout of how the hash behaves against the same string minus its
-last character. The hash rides on the end of the line with no separator, and covers the line exactly
-as typed.
+The passphrase page hashes its separate random four-digit code into this label. The code is drawn
+independently of the words. `hash.html` hashes any input string; each line in a pasted list is hashed
+separately, and **copy** appends that line's label. Both pages use the same deterministic 32-bit
+mixing function and label mapping.
 
-### The hash
-
-Same three slots as the passphrase page, so it reads the same way aloud:
-
-| Slot | Charset | Size | Bits |
-| --- | --- | --- | --- |
-| 0 | ``!@#^&*`` | 6 | 2.58 |
-| 1 | two-letter Scrabble words, title case | 72 | 6.17 |
-| 2 | `123456789` | 9 | 3.17 |
-
-6 × 72 × 9 = 3,888 values, 11.92 bits, printed as 4 characters because slot 1 prints a real word.
-
-**The property.** The edit this is tuned for is one specific one: *the same string with one character
-removed from the end* — a truncated password, a filename cut short, a value pasted with a character
-missing. Measured over 80,000 random strings:
-
-| Compared as a reader sees it | all 4 move | 3 or 4 move |
-| --- | --- | --- |
-| both hashes chosen (what the page prints) | 84.0% | **98.8%** |
-| both landing on the same shape | 92.6% | 99.8% |
-| one fixed run, no selection | 60.2% | 92.7% |
-
-**How the selection works.** The page computes the three slots **twice**, with independent key sets,
-giving a pool of six characters — two symbols, two words, two digits. There are 2 × 2 × 2 = 8
-complete four-character hashes in that pool. All eight carry the same 11.92 bits, so entropy does not
-choose between them; what differs is how each behaves on the truncation above. The page computes the
-truncated string's pool as well, scores all eight candidates by how many characters differ, and shows
-the winner. It is a function of the string alone, so anyone can reproduce it.
-
-That the ceiling is 96.8% and not higher is a pigeonhole problem, not a mixing problem: the symbol slot
-stays put on roughly one edit in six, the digit on one in nine, the word on one in seventy-two, so all
-three lining up by chance is common enough to matter. Choosing the best of eight is what buys the
-margin — 92.7% → 98.8%.
-
-**Why not print all eight characters?** The full pool is 23.85 bits and 15,116,544 values. Over 20,000
-distinct strings, one fixed four-character run yields only 3,869 distinct hashes — collisions everywhere
-— while the pool yields 19,987. That is a real gain, but eight characters is a long thing to read
-aloud and write down, so the page shows the selected four and leaves `pool(string)` available in the
-copy-out panel.
-
-Other edits are not tuned for but are still caught essentially always:
-
-| Typo | 3 or 4 move | Detected at all |
-| --- | --- | --- |
-| one character changed | 94.4% | 99.8% |
-| two adjacent characters swapped | 92.6% | 100% |
-| a character inserted | 93.3% | 100% |
-| a character dropped | 95.0% | 100% |
-| two characters swapped far apart | 94.0% | 100% |
-| case changed | 94.0% | 100% |
-
-**What it is not.** 11.92 bits is 3,888 values, so many strings share a hash and anyone can enumerate
-all of them instantly. This is a transcription checksum — it catches you mistyping your own string —
-and it is not protection against anyone who has read this file.
-
-The page checks itself on every load: the mixer really mixes, six fixed vectors, the four-character
-shape, charset coverage, and a seeded measurement of the truncation property against the fixed-run
-baseline.
+For a generic string, the page displays a label such as `Ke1`, and copy output is the original string
+immediately followed by that label. Since there are only 320 labels, collisions are expected. On the
+generic page, it can act as a short transcription aid. The passphrase page's label is based on its
+separate random code, so it does not validate the words. Neither is a secure password hash or
+cryptographic integrity check.
 
 ## Entropy
 
-Each word is one of 1296, so **10.34 bits**. The hash is drawn from its own 1296-value space, adding
-another 10.34 bits.
+Each word is one of 1296, so **10.34 bits**. The piece-square label has 320 possible values, so it can
+add at most **8.32 bits**.
 
-| Words | Phrase | With hash |
+| Words | Phrase | Maximum with hash |
 | --- | --- | --- |
-| 2 | 20.7 bits | 31.0 bits |
-| 3 | 31.0 bits | 41.4 bits |
-| 4 | 41.4 bits | **51.7 bits** |
+| 2 | 20.7 bits | 29.0 bits |
+| 3 | 31.0 bits | 39.3 bits |
+| 4 | 41.4 bits | **49.7 bits** |
 
-The default 4-word phrase is about as strong as a 9-character random password — enough for a PIN-like
-secret, a demo, or a low-stakes shared phrase, and **not** enough for a password protecting a real
-account. For those, use a password manager's long random string, or run this phrase through a slow key
-derivation function.
+The independent checker code can add up to 8.32 bits to the combined output, but the label does not
+validate the phrase's words. A four-word phrase has about 41.4 bits from its words; do not use it as a
+password for a real account. Use a password manager's long random string for that.
 
 ## Security notes
 
-- **Randomness.** Words and the hash code come from `crypto.getRandomValues`, rejection-sampled
-  against the largest multiple of 1296 that fits in a `uint32`. Every word is equally likely; no modulo
-  skew, no `Math.random`.
+- **Randomness.** Words are sampled uniformly from 1296 entries and the checker's four digits are
+  rolled independently from `crypto.getRandomValues`, with rejection sampling and no `Math.random`.
 - **Nothing leaves the page.** The wordlist is embedded in the HTML, there is no analytics, and there
   are no outbound requests. Verify it by loading the file with networking disabled.
-- **The hash is a typo check, not a MAC.** `hashOf` is a bijection on the 1296-code space, and the
-  scheme is public — anyone who knows the word codes can enumerate the matching hash in microseconds.
-  Treat the hash as a transcription checksum, useful when reading a phrase aloud or copying it by
-  hand, and not as protection against an adversary who has read this file. If you need integrity
-  against someone who knows the scheme, use a proper commitment or a password KDF.
+- **The hash is not a MAC.** It has only 320 possible outputs, so many inputs share a label. It is
+  deterministic and public, and does not protect a phrase or string against tampering.
 - **The phrase is the secret.** The words sit in plaintext on the page, in your clipboard, and in your
   shell history if you paste them anywhere. Keep it out of version control and out of logs.
 - **Clipboard.** The copy button uses the async Clipboard API, which browsers restrict to secure
@@ -232,30 +121,17 @@ derivation function.
 
 ## Self-test
 
-The page checks itself on every load and prints the result in the footer:
+The passphrase page checks itself on every load and prints the result in the footer:
 
 - wordlist is exactly 1296 entries, and all 1296 words are unique
-- the two-letter hash list is exactly 72 entries, unique, and correctly title cased
-- `hashOf("1235") === "*He6"` and `hashOf("1111") === "@Gu8"`
-- all 1296 codes produce 1296 **distinct** hashes (the bijection guard)
+- the hash uses only `K`, `Q`, `N`, `B`, or `R`, followed by a valid file and rank
+- the 320 piece-square labels are unique
 
 A failure shows `selftest FAIL` with the reasons. If you ever see it, do not trust the output — the
 wordlist or the hash function has been edited incorrectly.
 
-`hash.html` runs its own self-test in its own footer:
-
-- the 72-word list is intact: right count, no duplicates, correctly title cased
-- the mixer actually mixes — no input maps to itself, and no 1-bit difference survives it
-- six fixed `hashOf` vectors, so an accidental edit to the mixing step is caught
-- every hash matches the shape `symbol + two-letter word + digit`
-- **the truncation property**: over 800 random strings, the hash of a string and the hash of that
-  string minus its last character move at least 3 of 4 characters at least 97% of the time, and all
-  4 at least 75%
-- the selection beats a single fixed run on that same measurement, or the test fails
-- all three charsets are still fully used after the selection
-
-The measurements use a seeded LCG rather than `Math.random`, so they give the same answer on every
-load and cannot flake. The footer prints the live rates next to the fixed-run baseline.
+`hash.html` also checks on load that its piece set is correct, that all 320 labels are unique, and that
+sample input hashes use the required piece-square format.
 
 ## Repository layout
 
@@ -263,7 +139,6 @@ load and cannot flake. The footer prints the live rates next to the fixed-run ba
 index.html                            the passphrase generator
 hash.html                              hashOf(string) for any string
 ref/eff_short_wordlist_taxonomy.txt   canonical wordlist, "code<TAB>word" per line
-ref/scrabble_2letter_no_ilo.txt      canonical two-letter hash words, one per line
 ```
 
 The copies embedded in the HTML are the ones used at runtime.
