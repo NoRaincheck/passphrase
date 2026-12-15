@@ -3,8 +3,8 @@
 A very simple passphrase generator. Two HTML files, no build step, no dependencies, no network
 calls.
 
-1296 words arranged on a four-level `6 × 6 × 6 × 6` taxonomy, plus a chess-piece hash label — and the
-same hash format as a standalone tool for **any string** you like. Runs offline, in the browser,
+1296 words arranged on a four-level `6 × 6 × 6 × 6` taxonomy, plus a symbol-prefixed chess hash label —
+and the same hash format as a standalone tool for **any string** you like. Runs offline, in the browser,
 from `file://` or from a static host.
 
 **Live demo** → <https://noraincheck.github.io/passphrase/>
@@ -13,7 +13,7 @@ from `file://` or from a static host.
 
 - **1296 words** — the full taxonomy, no dictionary of obscure words.
 - **Uniform sampling** — `crypto.getRandomValues` with rejection sampling, so no modulo bias.
-- **Piece-square hash** — a 3-character chess label such as `Ke1`, using one of 320 values.
+- **Piece-square hash** — a symbol and chess label such as `!Ke1`, using one of 1,920 values.
 - **Coloured phrase** — words and hash are tinted from a fixed palette, so adjacent words never share
   a colour.
 - **Visible codes** — each word's taxonomy code is shown next to the phrase, for debugging and audit.
@@ -68,41 +68,42 @@ The point of the structure is memorability. `2334 sugarcane` and `5434 bracken` 
 and harder to confuse than two words from the same undifferentiated pool, and the visible codes let
 you check a word against the tree.
 
-### The piece-square hash
+### Symbol and piece-square hash
 
-Both pages output a chess piece followed by a board square, with no separator:
+Both pages output a symbol followed by a chess piece and board square, with no separator:
 
 ```text
-Ke1
+!Ke1
 ```
 
-The piece letter is `K` (king), `Q` (queen), `N` (knight), `B` (bishop), or `R` (rook). The square is
-one of `a1` through `h8`. Pawns and piece colours are omitted, giving **5 × 64 = 320 possible labels**
-(about 8.32 bits).
+The symbol is one of `!@#^&*`. The piece letter is `K` (king), `Q` (queen), `N` (knight), `B`
+(bishop), or `R` (rook). The square is one of `a1` through `h8`. Pawns and piece colours are omitted,
+giving **6 × 5 × 64 = 1,920 possible labels** (about 10.91 bits).
 
 The passphrase page hashes its separate random four-digit code into this label. The code is drawn
 independently of the words. `hash.html` hashes any input string; each line in a pasted list is hashed
 separately, and **copy** appends that line's label. Both pages use the same deterministic 32-bit
 mixing function and label mapping.
 
-For a generic string, the page displays a label such as `Ke1`, and copy output is the original string
-immediately followed by that label. Since there are only 320 labels, collisions are expected. On the
+For a generic string, the page displays a label such as `!Ke1`, and copy output is the original string
+immediately followed by that label. Since there are only 1,920 labels, collisions are expected. On the
 generic page, it can act as a short transcription aid. The passphrase page's label is based on its
 separate random code, so it does not validate the words. Neither is a secure password hash or
 cryptographic integrity check.
 
 ## Entropy
 
-Each word is one of 1296, so **10.34 bits**. The piece-square label has 320 possible values, so it can
-add at most **8.32 bits**.
+Each word is one of 1296, so **10.34 bits**. The symbol-piece-square hash has 1,920 possible values
+(about 10.91 bits). The passphrase checker's separate random source has 1,296 possibilities, so its
+hash can contribute at most **10.34 bits**.
 
-| Words | Phrase | Maximum with hash |
+| Words | Phrase | Maximum with passphrase hash |
 | --- | --- | --- |
-| 2 | 20.7 bits | 29.0 bits |
-| 3 | 31.0 bits | 39.3 bits |
-| 4 | 41.4 bits | **49.7 bits** |
+| 2 | 20.7 bits | 31.0 bits |
+| 3 | 31.0 bits | 41.4 bits |
+| 4 | 41.4 bits | **51.7 bits** |
 
-The independent checker code can add up to 8.32 bits to the combined output, but the label does not
+The independent checker code can add up to 10.34 bits to the combined output, but the label does not
 validate the phrase's words. A four-word phrase has about 41.4 bits from its words; do not use it as a
 password for a real account. Use a password manager's long random string for that.
 
@@ -112,7 +113,7 @@ password for a real account. Use a password manager's long random string for tha
   rolled independently from `crypto.getRandomValues`, with rejection sampling and no `Math.random`.
 - **Nothing leaves the page.** The wordlist is embedded in the HTML, there is no analytics, and there
   are no outbound requests. Verify it by loading the file with networking disabled.
-- **The hash is not a MAC.** It has only 320 possible outputs, so many inputs share a label. It is
+- **The hash is not a MAC.** It has only 1,920 possible outputs, so many inputs share a label. It is
   deterministic and public, and does not protect a phrase or string against tampering.
 - **The phrase is the secret.** The words sit in plaintext on the page, in your clipboard, and in your
   shell history if you paste them anywhere. Keep it out of version control and out of logs.
@@ -124,14 +125,14 @@ password for a real account. Use a password manager's long random string for tha
 The passphrase page checks itself on every load and prints the result in the footer:
 
 - wordlist is exactly 1296 entries, and all 1296 words are unique
-- the hash uses only `K`, `Q`, `N`, `B`, or `R`, followed by a valid file and rank
-- the 320 piece-square labels are unique
+- the hash uses one of the six symbols, then `K`, `Q`, `N`, `B`, or `R`, then a valid file and rank
+- the 1,920 symbol-piece-square labels are unique
 
 A failure shows `selftest FAIL` with the reasons. If you ever see it, do not trust the output — the
 wordlist or the hash function has been edited incorrectly.
 
-`hash.html` also checks on load that its piece set is correct, that all 320 labels are unique, and that
-sample input hashes use the required piece-square format.
+`hash.html` also checks on load that its symbol and piece sets are correct, that all 1,920 labels are
+unique, and that sample input hashes use the required format.
 
 ## Repository layout
 

@@ -35,7 +35,7 @@
   dt{color:var(--dim)}
   dd{margin:0;word-break:break-all}
   .slots{margin-top:14px}
-  .slot{display:grid;grid-template-columns:96px 1fr 2.4em;gap:10px;align-items:center;
+  .slot{display:grid;grid-template-columns:72px minmax(0,1fr) 52px;gap:10px;align-items:center;
         font-size:12px;border-top:1px dashed var(--line);margin-top:8px;padding-top:8px}
   .slot.head{border:0;margin:0;padding:0 0 6px;color:var(--dim);font-size:11px}
   .slot.head span:nth-child(2){text-align:right}
@@ -66,7 +66,7 @@
 <div class="box">
   <h1>Hash any string</h1>
   <div class="sub">
-    generic <code>hashOf(string)</code> &middot; chess piece + square &middot; 320 labels &middot;
+    generic <code>hashOf(string)</code> &middot; symbol + chess notation &middot; 1,920 labels &middot;
     <a href="index.html">passphrase tool &rarr;</a>
   </div>
 
@@ -95,10 +95,11 @@
   <details>
     <summary>how the hash works</summary>
     <p class="note">
-      Each hash is one piece letter followed by a board square, such as <code>Ke1</code>:
+      Each hash is one symbol followed by a chess piece and board square, such as <code>!Ke1</code>:
+      symbols are <code>!@#^&amp;*</code>; the piece is
       <code>K</code> king, <code>Q</code> queen, <code>N</code> knight, <code>B</code> bishop, or
       <code>R</code> rook, followed by a file <code>a</code>–<code>h</code> and rank <code>1</code>–<code>8</code>.
-      Pawns are omitted. That gives 5 &times; 64 = <b>320 possible labels</b>.
+      Pawns are omitted. That gives 6 &times; 5 &times; 64 = <b>1,920 possible labels</b>.
     </p>
     <p class="note">
       A deterministic 32-bit mix of the whole string selects one of those labels. This is a compact
@@ -116,11 +117,12 @@
 "use strict";
 
 /* ---- hashOf(string) ---------------------------------------------------- */
-/* Same output alphabet as the passphrase checker: five non-pawn pieces and
-   all 64 board squares, for exactly 320 possible labels. */
+/* Same output alphabet as the passphrase checker: six symbols, five non-pawn
+   pieces and all 64 board squares, for exactly 1,920 possible labels. */
+const SYMBOLS = "!@#^&*";
 const PIECES = ["K", "Q", "N", "B", "R"];
 const FILES = "abcdefgh";
-const HASH_SPACE = PIECES.length * 64;
+const HASH_SPACE = SYMBOLS.length * PIECES.length * 64;
 const PIECE_NAMES = { K: "King", Q: "Queen", N: "Knight", B: "Bishop", R: "Rook" };
 
 function fmix(n){
@@ -141,9 +143,11 @@ function hash32(string){
 }
 
 function labelAt(index){
-  const piece = PIECES[Math.floor(index / 64)];
-  const square = index % 64;
-  return `${piece}${FILES[square % 8]}${Math.floor(square / 8) + 1}`;
+  const chessIndex = index % (PIECES.length * 64);
+  const symbol = SYMBOLS[Math.floor(index / (PIECES.length * 64))];
+  const piece = PIECES[Math.floor(chessIndex / 64)];
+  const square = chessIndex % 64;
+  return `${symbol}${piece}${FILES[square % 8]}${Math.floor(square / 8) + 1}`;
 }
 
 function hashOf(string){
@@ -151,12 +155,12 @@ function hashOf(string){
   return labelAt(index);
 }
 
-/* how many of the three label characters change when the last one is removed */
+/* how many of the four label characters change when the last one is removed */
 function changedOnCut(string){
   if (!string.length) return 0;
   const a = hashOf(string), b = hashOf(string.slice(0, -1));
   let changed = 0;
-  for (let i = 0; i < 3; i++) changed += a[i] !== b[i];
+  for (let i = 0; i < 4; i++) changed += a[i] !== b[i];
   return changed;
 }
 
@@ -206,13 +210,14 @@ function render(){
     const hash = hashes[0];
     const changed = all[0].length ? changedOnCut(all[0]) : 0;
     $("rdrop").textContent = all[0].length
-      ? `${changed} of 3 hash characters differ from "${esc(all[0].slice(0, -1))}"`
+      ? `${changed} of 4 hash characters differ from "${esc(all[0].slice(0, -1))}"`
       : "too short to shorten";
-    /* show how the selected label splits into its piece and square */
+    /* show how the selected label splits into symbol, piece and square */
     $("slots").innerHTML =
-      `<div class="slot head"><span>piece</span><span>square</span><span>hash</span></div>` +
-      `<div class="slot kept"><span>${PIECE_NAMES[hash[0]]} (${hash[0]})</span>` +
-      `<span class="set">${hash.slice(1)}</span><b>${hash}</b></div>`;
+      `<div class="slot head"><span>symbol</span><span>piece</span><span>square</span></div>` +
+      `<div class="slot kept"><span>${hash[0]}</span>` +
+      `<span class="set">${PIECE_NAMES[hash[1]]} (${hash[1]})</span>` +
+      `<span>${hash.slice(2)}</span></div>`;
   } else {
     $("rdrop").textContent = "see above";
     $("slots").innerHTML = "";
@@ -248,16 +253,17 @@ const bad = [];
 const ALL_LABELS = Array.from({ length: HASH_SPACE }, (_, i) => labelAt(i));
 
 if (PIECES.join("") !== "KQNBR") bad.push("piece set");
-if (HASH_SPACE !== 320) bad.push(`hash-space size ${HASH_SPACE}`);
-if (ALL_LABELS.length !== 320 || new Set(ALL_LABELS).size !== 320) bad.push("label count or duplicates");
-if (!ALL_LABELS.every(label => /^[KQNBR][a-h][1-8]$/.test(label))) bad.push("label format");
+if (SYMBOLS !== "!@#^&*") bad.push("symbol set");
+if (HASH_SPACE !== 1920) bad.push(`hash-space size ${HASH_SPACE}`);
+if (ALL_LABELS.length !== 1920 || new Set(ALL_LABELS).size !== 1920) bad.push("label count or duplicates");
+if (!ALL_LABELS.every(label => /^[!@#^&*][KQNBR][a-h][1-8]$/.test(label))) bad.push("label format");
 for (const string of ["", "a", "ab", "hello world", "🐝🐝🐝🐝", "x".repeat(500)])
-  if (!/^[KQNBR][a-h][1-8]$/.test(hashOf(string))) bad.push(`hash format ${JSON.stringify(string)}`);
+  if (!/^[!@#^&*][KQNBR][a-h][1-8]$/.test(hashOf(string))) bad.push(`hash format ${JSON.stringify(string)}`);
 
 const st = $("status");
 if (bad.length){ st.textContent = "selftest FAIL: " + bad.join(", "); st.className = "bad"; }
 else {
-  st.textContent = `selftest pass · ${HASH_SPACE} unique piece-square labels`;
+  st.textContent = `selftest pass · ${HASH_SPACE} unique symbol-piece-square labels`;
   st.className = "ok";
 }
 

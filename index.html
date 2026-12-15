@@ -49,7 +49,7 @@
 <body>
 <div class="box">
   <h1>Taxonomy passphrase</h1>
-  <div class="sub">1296 words &middot; 6&times;6&times;6&times;6 &middot; chess-piece checker hash
+  <div class="sub">1296 words &middot; 6&times;6&times;6&times;6 &middot; symbol + chess-piece hash
       &middot; <a href="hash.html">hash any string</a></div>
 
   <form id="f">
@@ -1387,11 +1387,12 @@
 "use strict";
 
 /* ---- checker hash ---------------------------------------------------- */
-/* Keep the same deterministic string hash and 320-label alphabet as
-   hash.html. Piece order is K, Q, N, B, R; each covers a1 through h8. */
+/* Keep the same deterministic string hash and 1,920-label alphabet as
+   hash.html. Each symbol prefixes K/Q/N/B/R and a square from a1 through h8. */
+const SYMBOLS = "!@#^&*";
 const PIECES = ["K", "Q", "N", "B", "R"];
 const FILES = "abcdefgh";
-const HASH_SPACE = PIECES.length * 64;
+const HASH_SPACE = SYMBOLS.length * PIECES.length * 64;
 
 function fmix(n){
   n ^= n >>> 16; n = Math.imul(n, 0x85ebca6b);
@@ -1411,9 +1412,11 @@ function hash32(string){
 }
 
 function labelAt(index){
-  const piece = PIECES[Math.floor(index / 64)];
-  const square = index % 64;
-  return `${piece}${FILES[square % 8]}${Math.floor(square / 8) + 1}`;
+  const chessIndex = index % (PIECES.length * 64);
+  const symbol = SYMBOLS[Math.floor(index / (PIECES.length * 64))];
+  const piece = PIECES[Math.floor(chessIndex / 64)];
+  const square = chessIndex % 64;
+  return `${symbol}${piece}${FILES[square % 8]}${Math.floor(square / 8) + 1}`;
 }
 
 function hashOf(string){
@@ -1502,14 +1505,15 @@ const bad = [];
 if (ENTRIES.length !== 1296) bad.push("count");
 if (new Set(ENTRIES.map(e => e.word)).size !== 1296) bad.push("dup word");
 if (PIECES.join("") !== "KQNBR") bad.push("piece set");
-if (HASH_SPACE !== 320) bad.push(`hash-space size ${HASH_SPACE}`);
-if (!["", "1235", "1111", "🐝"].every(s => /^[KQNBR][a-h][1-8]$/.test(hashOf(s))))
+if (SYMBOLS !== "!@#^&*") bad.push("symbol set");
+if (HASH_SPACE !== 1920) bad.push(`hash-space size ${HASH_SPACE}`);
+if (!["", "1235", "1111", "🐝"].every(s => /^[!@#^&*][KQNBR][a-h][1-8]$/.test(hashOf(s))))
   bad.push("hash format");
 if (titleCase("polar bear") !== "Polar Bear") bad.push("titleCase");
 
 const ALL_LABELS = Array.from({ length: HASH_SPACE }, (_, i) => labelAt(i));
-if (ALL_LABELS.length !== 320 || new Set(ALL_LABELS).size !== 320) bad.push("label count or duplicates");
-if (!ALL_LABELS.every(label => /^[KQNBR][a-h][1-8]$/.test(label))) bad.push("label format");
+if (ALL_LABELS.length !== 1920 || new Set(ALL_LABELS).size !== 1920) bad.push("label count or duplicates");
+if (!ALL_LABELS.every(label => /^[!@#^&*][KQNBR][a-h][1-8]$/.test(label))) bad.push("label format");
 const st = $("status");
 if (bad.length){ st.textContent = "selftest FAIL: " + bad.join(", "); st.className = "bad"; }
 else { st.textContent = `${ENTRIES.length} words loaded \u00b7 selftest pass`; st.className = "ok"; }
